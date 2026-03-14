@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LeaveType {
+  ANNUAL
+  COMP
+}
+
+model User {
+  id                 String            @id @default(cuid())
+  email              String            @unique
+  name               String
+  role               UserRole          @default(USER)
+  passwordHash       String
+  mustChangePassword Boolean           @default(true)
+  isActive           Boolean           @default(true)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  departments        UserDepartment[]
+  managedDepartments Department[]      @relation("DepartmentManager")
+  attendanceRecords  AttendanceRecord[]
+  leaveRequests      LeaveRequest[]     @relation("LeaveRequestUser")
+  overtimeRequests   OvertimeRequest[]  @relation("OvertimeRequestUser")
+  leaveBalance       LeaveBalance?
+
+  approvedLeave      LeaveRequest[]     @relation("LeaveRequestApprover")
+  approvedOvertime   OvertimeRequest[]  @relation("OvertimeRequestApprover")
+
+  delegateLeave      LeaveRequest[]     @relation("LeaveRequestDelegate")
+  delegateOvertime   OvertimeRequest[]  @relation("OvertimeRequestDelegate")
+}
+
+model Department {
+  id            String           @id @default(cuid())
+  name          String           @unique
+  managerUserId String
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  manager       User             @relation("DepartmentManager", fields: [managerUserId], references: [id])
+  members       UserDepartment[]
+}
+
+model UserDepartment {
+  id           String     @id @default(cuid())
+  userId       String
+  departmentId String
+  isPrimary    Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  user         User       @relation(fields: [userId], references: [id])
+  department   Department @relation(fields: [departmentId], references: [id])
+
+  @@unique([userId, departmentId])
+}
+
+model AttendanceRecord {
+  id         String   @id @default(cuid())
+  userId     String
+  workDate   String
+  clockInAt  DateTime
+  clockOutAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, workDate])
+}
+
+model LeaveRequest {
+  id             String        @id @default(cuid())
+  userId         String
+  type           LeaveType
+  startAt        DateTime
+  endAt          DateTime
+  hours          Float
+  reason         String
+  delegateUserId String?
+  status         RequestStatus @default(PENDING)
+  approvedById   String?
+  approvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  user           User          @relation("LeaveRequestUser", fields: [userId], references: [id])
+  delegate       User?         @relation("LeaveRequestDelegate", fields: [delegateUserId], references: [id])
+  approver       User?         @relation("LeaveRequestApprover", fields: [approvedById], references: [id])
+}
+
+model OvertimeRequest {
+  id             String        @id @default(cuid())
+  userId         String
+  startAt        DateTime
+  endAt          DateTime
+  hours          Float
+  reason         String
+  delegateUserId String?
+  status         RequestStatus @default(PENDING)
+  approvedById   String?
+  approvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  user           User          @relation("OvertimeRequestUser", fields: [userId], references: [id])
+  delegate       User?         @relation("OvertimeRequestDelegate", fields: [delegateUserId], references: [id])
+  approver       User?         @relation("OvertimeRequestApprover", fields: [approvedById], references: [id])
+}
+
+model LeaveBalance {
+  id                          String   @id @default(cuid())
+  userId                      String   @unique
+  annualHours                 Float    @default(0)
+  compHours                   Float    @default(0)
+  monthlyAnnualAccrualHours   Float    @default(0)
+  monthlyCompAccrualHours     Float    @default(0)
+  lastAccruedMonth            String?
+  updatedAt                   DateTime @updatedAt
+
+  user                        User     @relation(fields: [userId], references: [id])
+}
